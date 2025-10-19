@@ -31,21 +31,49 @@ elseif (${CMAKE_SYSTEM_NAME} MATCHES "darwin")
 	if (DEFINED ENV{AF_BUILD_PY_BDIST})
 		message("Build py_bdist version")
 
-		set(ompPath ../scripts/macOS/openmp)
-		include_directories(${ompPath})
-		link_directories(${ompPath})
+		set(omp_include_path ../scripts/macOS/openmp)
+		set(omp_lib_path ../scripts/macOS/openmp)
+	else()
+		if (EXISTS "/opt/homebrew/opt/libomp")
+			set(omp_include_path "/opt/homebrew/opt/libomp/include")
+			set(omp_lib_path "/opt/homebrew/opt/libomp/lib")
+		elseif (EXISTS "/usr/local/opt/libomp")
+			set(omp_include_path "/usr/local/opt/libomp/include")
+			set(omp_lib_path "/usr/local/opt/libomp/lib")
+		endif()
 	endif()
 
-	set(CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -O3 -DHAVE_ACCELERATE -DHAVE_OMP -fopenmp ")
+	if (omp_lib_path)
+		include_directories(${omp_include_path})
+		link_directories(${omp_lib_path})
+		set(openmp_flags "-Xpreprocessor -fopenmp")
+		set(has_openmp TRUE)
+	else()
+		message(WARNING "OpenMP runtime not found; building audioflux without OpenMP acceleration")
+		set(openmp_flags "")
+		set(has_openmp FALSE)
+	endif()
+
+	if (has_openmp)
+		set(CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -O3 -DHAVE_ACCELERATE -DHAVE_OMP ${openmp_flags} ")
+	else()
+		set(CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -O3 -DHAVE_ACCELERATE ")
+	endif()
 
 	add_library(audioflux
 				SHARED
 				${SOURCES})
 
-	target_link_libraries(audioflux
-						"-framework Accelerate"
-						omp
-						)
+	if (has_openmp)
+		target_link_libraries(audioflux
+							"-framework Accelerate"
+							omp
+							)
+	else()
+		target_link_libraries(audioflux
+							"-framework Accelerate"
+							)
+	endif()
 
 	install(TARGETS audioflux DESTINATION lib)
 
@@ -167,7 +195,6 @@ elseif (${CMAKE_SYSTEM_NAME} MATCHES "win64")
 	install(TARGETS audioflux DESTINATION lib)
 
 endif()
-
 
 
 
